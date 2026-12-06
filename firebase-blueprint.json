@@ -1,0 +1,665 @@
+{
+  "entities": {
+    "UserPublic": {
+      "title": "UserPublic",
+      "description": "Public profile information for a FISM creator or member (PII isolated).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "bio": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "avatarUrl": { "type": "string", "minLength": 0, "maxLength": 1024 },
+        "coverUrl": { "type": "string", "minLength": 0, "maxLength": 1024 },
+        "location": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "website": { "type": "string", "minLength": 0, "maxLength": 256 },
+        "isVerified": { "type": "boolean" },
+        "isPrivate": { "type": "boolean" },
+        "sparksCount": { "type": "integer" },
+        "flamesCount": { "type": "integer" },
+        "fuelersCount": { "type": "integer" },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "displayName", "bio", "avatarUrl", "coverUrl", "isVerified", "isPrivate", "sparksCount", "flamesCount", "fuelersCount", "visibility", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Private PII and settings for a FISM user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 256 },
+        "theme": { "type": "string", "enum": ["light", "dark", "system"] },
+        "reducedMotion": { "type": "boolean" },
+        "highContrast": { "type": "boolean" },
+        "fontSize": { "type": "string", "enum": ["small", "medium", "large"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "theme", "reducedMotion", "highContrast", "fontSize", "updatedAt"]
+    },
+    "Post": {
+      "title": "Post",
+      "description": "Social post, photo, video (Main Blast), or short video (Quick Burst) on FISM.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUsername": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "authorDisplayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorAvatar": { "type": "string", "minLength": 0, "maxLength": 1024 },
+        "authorVerified": { "type": "boolean" },
+        "postType": { "type": "string", "enum": ["photo", "video", "quickBurst", "text", "story", "live"] },
+        "title": { "type": "string", "minLength": 0, "maxLength": 160 },
+        "caption": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "mediaUrl": { "type": "string", "minLength": 0, "maxLength": 2048 },
+        "thumbnailUrl": { "type": "string", "minLength": 0, "maxLength": 2048 },
+        "aspectRatio": { "type": "string", "enum": ["1:1", "4:5", "16:9", "9:16"] },
+        "hashtags": { "type": "array", "maxLength": 10 },
+        "location": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "visibility": { "type": "string", "enum": ["public", "subscribers", "private"] },
+        "allowComments": { "type": "boolean" },
+        "sparkCount": { "type": "integer" },
+        "chatterCount": { "type": "integer" },
+        "spreadCount": { "type": "integer" },
+        "viewsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorUsername", "authorDisplayName", "authorAvatar", "authorVerified", "postType", "title", "caption", "mediaUrl", "thumbnailUrl", "aspectRatio", "hashtags", "location", "visibility", "allowComments", "sparkCount", "chatterCount", "spreadCount", "viewsCount", "createdAt", "updatedAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Chatter comment on a FISM post.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUsername": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "authorAvatar": { "type": "string", "minLength": 0, "maxLength": 1024 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "authorId", "authorUsername", "authorAvatar", "text", "createdAt"]
+    },
+    "SparkReaction": {
+      "title": "SparkReaction",
+      "description": "Spark (like) reaction by a user on a post.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "userId", "createdAt"]
+    },
+    "SavedItem": {
+      "title": "SavedItem",
+      "description": "Ash Stash saved item owned by a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "postId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "collectionName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "postId", "collectionName", "createdAt"]
+    },
+    "Connection": {
+      "title": "Connection",
+      "description": "Connect (follow) or Fuel Up (subscribe) relationship between users.",
+      "type": "object",
+      "properties": {
+        "followerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetUserId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "connectionType": { "type": "string", "enum": ["connect", "fuelUp", "extinguish"] },
+        "tier": { "type": "string", "enum": ["free", "spark_tier", "inferno_tier"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["followerId", "targetUserId", "connectionType", "tier", "createdAt"]
+    },
+    "EmberMessage": {
+      "title": "EmberMessage",
+      "description": "Direct message in Ember Chat.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "recipientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "mediaUrl": { "type": "string", "minLength": 0, "maxLength": 1024 },
+        "messageType": { "type": "string", "enum": ["text", "image", "video", "voice", "file", "location"] },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderName", "recipientId", "text", "mediaUrl", "messageType", "isRead", "createdAt", "updatedAt"]
+    },
+    "WarmSparkNotification": {
+      "title": "WarmSparkNotification",
+      "description": "Notification in Warm Sparks center.",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "notificationType": { "type": "string", "enum": ["spark", "chatter", "connect", "spread", "fuelUp", "message", "live", "mention", "follow_request", "follow_accepted", "age_verified", "age_rejected", "collab_tag"] },
+        "message": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientId", "actorId", "actorName", "notificationType", "message", "isRead", "createdAt"]
+    },
+    "SmotherReport": {
+      "title": "SmotherReport",
+      "description": "Content or user safety report submitted via Smother.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetType": { "type": "string", "enum": ["post", "video", "comment", "message", "profile", "live"] },
+        "reason": { "type": "string", "enum": ["Spam", "Harassment", "Hate Speech", "Violence", "Impersonation", "Inappropriate Content", "Other"] },
+        "details": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "targetId", "targetType", "reason", "details", "status", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator membership document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "createdAt"]
+    },
+    "PublishedArFilter": {
+      "title": "PublishedArFilter",
+      "description": "AI-generated AR/Shader filter published by Admin to Camera Studio and Video Calling.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "prompt": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "overlayType": { "type": "string", "enum": ["cyberpunk_sunglasses", "neon_halo", "flame_crown", "laser_visor", "cat_ears", "angel_wings", "spark_hud", "prism_glasses", "custom_mask"] },
+        "cssFilter": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "primaryColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "secondaryColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "eyeOffsetX": { "type": "number" },
+        "eyeOffsetY": { "type": "number" },
+        "scale": { "type": "number" },
+        "glowIntensity": { "type": "number" },
+        "badgeText": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "thumbnailColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "publishedToUsers": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "prompt", "overlayType", "cssFilter", "primaryColor", "secondaryColor", "eyeOffsetX", "eyeOffsetY", "scale", "glowIntensity", "badgeText", "thumbnailColor", "publishedToUsers", "createdBy", "createdAt"]
+    },
+    "LiveLocationShare": {
+      "title": "LiveLocationShare",
+      "description": "Real-time live location coordinates shared between Ember Chat users.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "recipientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "accuracyMeters": { "type": "number" },
+        "isSharing": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderName", "recipientId", "lat", "lng", "accuracyMeters", "isSharing", "updatedAt"]
+    },
+    "CopyrightViolation": {
+      "title": "CopyrightViolation",
+      "description": "Automated copyright detection record, view-block status, and creator appeal proof.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploaderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "videoTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "status": { "type": "string", "enum": ["RESTRICTED_COPYRIGHT", "BLOCKED", "APPEAL_PENDING", "RESTORED"] },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "videoFingerprint": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "audioFingerprint": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "appealProof": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "uploaderId", "videoTitle", "status", "reason", "videoFingerprint", "audioFingerprint", "appealProof", "createdAt", "updatedAt"]
+    },
+    "AiCloneAvatar": {
+      "title": "AiCloneAvatar",
+      "description": "Trained digital AI clone avatar profile linked to Firebase Storage reference video.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "voicePersona": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "referenceVideoUrl": { "type": "string", "minLength": 0, "maxLength": 2048 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "voicePersona", "referenceVideoUrl", "createdAt"]
+    },
+    "CommunityRoom": {
+      "title": "CommunityRoom",
+      "description": "User-created public/private Community Chat room or Admin-gated Live Creator room.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "privacy": { "type": "string", "enum": ["public", "private"] },
+        "roomType": { "type": "string", "enum": ["community", "live_creator"] },
+        "creatorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorUsername": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "privacy", "roomType", "creatorId", "creatorUsername", "createdAt"]
+    },
+    "LiveCreatorAccess": {
+      "title": "LiveCreatorAccess",
+      "description": "Admin-gated permission flag unlocking the hidden Live Creator Chat for an approved user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "canAccessLiveCreatorChat": { "type": "boolean" },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "canAccessLiveCreatorChat", "grantedBy", "grantedAt"]
+    },
+    "SmartAd": {
+      "title": "SmartAd",
+      "description": "Creator-monetized or Admin-managed Official Ad across Main Blast, Quick Burst, and Flame Feed Banners.",
+      "type": "object",
+      "properties": {
+        "source": { "type": "string", "enum": ["official", "creator"] },
+        "placement": { "type": "string", "enum": ["longVideo", "quickBurst", "banner"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "mediaUrl": { "type": "string", "minLength": 0, "maxLength": 2048 },
+        "isVideo": { "type": "boolean" },
+        "productLinkUrl": { "type": "string", "minLength": 0, "maxLength": 1024 },
+        "ctaLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "storePlatform": { "type": "string", "enum": ["Amazon", "Flipkart", "Meesho", "FISM Store", "Official"] },
+        "categoryTags": { "type": "array", "maxLength": 12 },
+        "creatorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorUsername": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["source", "placement", "title", "description", "mediaUrl", "isVideo", "productLinkUrl", "ctaLabel", "storePlatform", "categoryTags", "creatorId", "creatorUsername", "isActive", "createdAt"]
+    },
+    "StoreConnection": {
+      "title": "StoreConnection",
+      "description": "Creator's connected Amazon, Flipkart, and Meesho affiliate store links.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "amazonAffiliateUrl": { "type": "string", "minLength": 0, "maxLength": 512 },
+        "amazonTag": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "flipkartAffiliateUrl": { "type": "string", "minLength": 0, "maxLength": 512 },
+        "flipkartId": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "meeshoAffiliateUrl": { "type": "string", "minLength": 0, "maxLength": 512 },
+        "meeshoCode": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "amazonAffiliateUrl", "amazonTag", "flipkartAffiliateUrl", "flipkartId", "meeshoAffiliateUrl", "meeshoCode", "updatedAt"]
+    },
+    "WalletRecord": {
+      "title": "WalletRecord",
+      "description": "Creator and viewer FISM Coin Wallet balance powering Gift Drops, Premium 10,000 Coin Pack, Leaderboard, and 100,000 Coin Free Premium Redemption.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "avatarUrl": { "type": "string", "minLength": 0, "maxLength": 1024 },
+        "coinBalance": { "type": "integer" },
+        "totalEarnedCoins": { "type": "integer" },
+        "totalDroppedCoins": { "type": "integer" },
+        "premiumExpiresAt": { "type": "string", "minLength": 0, "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "displayName", "avatarUrl", "coinBalance", "totalEarnedCoins", "totalDroppedCoins", "premiumExpiresAt", "updatedAt"]
+    },
+    "GiftDrop": {
+      "title": "GiftDrop",
+      "description": "Video Gift Drop configuration with First-Come-First-Serve winner limit and deducted coins.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorUsername": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "rewardType": { "type": "string", "enum": ["coins", "photo", "secret_text", "redeem_code"] },
+        "rewardTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "rewardValue": { "type": "string", "minLength": 0, "maxLength": 1024 },
+        "coinsPerWinner": { "type": "integer" },
+        "winnerLimit": { "type": "integer" },
+        "claimedCount": { "type": "integer" },
+        "totalCoinsDeducted": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "exhausted"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "creatorId", "creatorUsername", "rewardType", "rewardTitle", "rewardValue", "coinsPerWinner", "winnerLimit", "claimedCount", "totalCoinsDeducted", "status", "createdAt"]
+    },
+    "GiftDropClaim": {
+      "title": "GiftDropClaim",
+      "description": "First-Come-First-Serve claim receipt for a video Gift Drop.",
+      "type": "object",
+      "properties": {
+        "dropId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "claimerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "claimerUsername": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "rewardType": { "type": "string", "enum": ["coins", "photo", "secret_text", "redeem_code"] },
+        "coinsAwarded": { "type": "integer" },
+        "claimedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dropId", "claimerId", "claimerUsername", "rewardType", "coinsAwarded", "claimedAt"]
+    },
+    "SubAccountProfile": {
+      "title": "SubAccountProfile",
+      "description": "Isolated Master or Sub-ID profile with privacy mode, password-protected status flag, and 18+ Vision age-verification status (no raw ID PII or password hashes).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "masterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "bio": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "avatarUrl": { "type": "string", "minLength": 0, "maxLength": 1024 },
+        "privacyMode": { "type": "string", "enum": ["public", "private"] },
+        "isPrivate": { "type": "boolean" },
+        "isAgeVerified": { "type": "boolean" },
+        "ageVerificationStatus": { "type": "string", "enum": ["unverified", "verified", "rejected"] },
+        "hasPassword": { "type": "boolean" },
+        "sparksCount": { "type": "integer" },
+        "flamesCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "masterUid", "username", "displayName", "bio", "avatarUrl", "privacyMode", "isPrivate", "isAgeVerified", "ageVerificationStatus", "hasPassword", "sparksCount", "flamesCount", "createdAt", "updatedAt"]
+    },
+    "PrivateFollowRequest": {
+      "title": "PrivateFollowRequest",
+      "description": "Formal follow request sent to the owner of a Private account or Sub-ID.",
+      "type": "object",
+      "properties": {
+        "requesterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requesterUsername": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "requesterDisplayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetUsername": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requesterUid", "requesterUsername", "requesterDisplayName", "targetUid", "targetUsername", "status", "createdAt", "updatedAt"]
+    },
+    "UserMilestoneState": {
+      "title": "UserMilestoneState",
+      "description": "Annual account tenure milestone tier, Red Milestone Tick status, claimed tiers, equipped profile frame, and Red Cyberpunk theme preference.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "joinedAtIso": { "type": "string", "minLength": 10, "maxLength": 64 },
+        "currentTier": { "type": "string", "enum": ["none", "bronze", "silver", "platinum", "gold", "red"] },
+        "hasRedMilestoneTick": { "type": "boolean" },
+        "claimedTiers": { "type": "array", "maxLength": 6 },
+        "equippedFrame": { "type": "string", "enum": ["none", "first_year_bronze", "silver_glass", "platinum_aura", "gold_vip", "red_cyberpunk"] },
+        "redCyberpunkMode": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "accountId", "joinedAtIso", "currentTier", "hasRedMilestoneTick", "claimedTiers", "equippedFrame", "redCyberpunkMode", "updatedAt"]
+    },
+    "FounderGiftClaim": {
+      "title": "FounderGiftClaim",
+      "description": "Exclusive Founder Surprise Gift / Official Merchandise claim submitted by Year 5+ Red Card Masterpiece holders.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "giftItem": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "shippingNote": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "status": { "type": "string", "enum": ["pending", "approved", "shipped"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "displayName", "giftItem", "shippingNote", "status", "createdAt", "updatedAt"]
+    },
+    "AdminUserFolder": {
+      "title": "AdminUserFolder",
+      "description": "Admin-only per-user tracking folder summary (IP, device, watch time, downloads, followers, and encrypted ID status).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ipAddress": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "deviceName": { "type": "string", "minLength": 0, "maxLength": 160 },
+        "totalWatchSeconds": { "type": "integer" },
+        "likesCount": { "type": "integer" },
+        "commentsCount": { "type": "integer" },
+        "savesCount": { "type": "integer" },
+        "downloadsCount": { "type": "integer" },
+        "followersCount": { "type": "integer" },
+        "hasEncryptedId": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "displayName", "ipAddress", "deviceName", "totalWatchSeconds", "likesCount", "commentsCount", "savesCount", "downloadsCount", "followersCount", "hasEncryptedId", "updatedAt"]
+    },
+    "BrandedDownloadLog": {
+      "title": "BrandedDownloadLog",
+      "description": "Audit log of FFmpeg watermark-burned branded video downloads.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "postId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "videoTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "watermarkLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "downloadedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "postId", "videoTitle", "watermarkLabel", "downloadedAt"]
+    },
+    "AdminConfig": {
+      "title": "AdminConfig",
+      "description": "Global admin broadcast and runtime banner configuration synced live across FISM clients.",
+      "type": "object",
+      "properties": {
+        "bannerNotice": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "maintenanceMode": { "type": "boolean" },
+        "allowNewSignups": { "type": "boolean" },
+        "featuredBannerTitle": { "type": "string", "minLength": 0, "maxLength": 160 },
+        "featuredBannerUrl": { "type": "string", "minLength": 0, "maxLength": 2048 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bannerNotice", "maintenanceMode", "allowNewSignups", "featuredBannerTitle", "featuredBannerUrl", "updatedBy", "updatedAt"]
+    },
+    "AdminData": {
+      "title": "AdminData",
+      "description": "Admin-managed live configuration and announcement records.",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "value": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "category": { "type": "string", "enum": ["announcement", "feature_flag", "theme", "ads", "system"] },
+        "isActive": { "type": "boolean" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["key", "label", "value", "category", "isActive", "updatedBy", "updatedAt"]
+    },
+    "AdminItem": {
+      "title": "AdminItem",
+      "description": "Admin-published featured items, games, filters, notices, and APK announcements.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "itemType": { "type": "string", "enum": ["featured", "game", "filter", "apk", "notice"] },
+        "targetUrl": { "type": "string", "minLength": 0, "maxLength": 2048 },
+        "isActive": { "type": "boolean" },
+        "priority": { "type": "integer" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "itemType", "targetUrl", "isActive", "priority", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AppData": {
+      "title": "AppData",
+      "description": "Shared application state records synchronized between user frontend and backend.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "payloadSummary": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "category", "payloadSummary", "visibility", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserPublic",
+      "description": "Public creator and user profiles without PII."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": "UserPrivate",
+      "description": "Isolated PII and account preferences for each user."
+    },
+    "/posts/{postId}": {
+      "schema": "Post",
+      "description": "Flame Feed posts, Main Blast videos, Quick Bursts, Stories, and Live sessions."
+    },
+    "/posts/{postId}/comments/{commentId}": {
+      "schema": "Comment",
+      "description": "Chatter comments under a specific post."
+    },
+    "/posts/{postId}/sparks/{sparkId}": {
+      "schema": "SparkReaction",
+      "description": "Spark likes under a specific post."
+    },
+    "/users/{userId}/ashStash/{itemId}": {
+      "schema": "SavedItem",
+      "description": "Private saved items (Ash Stash) for a specific user."
+    },
+    "/connections/{connectionId}": {
+      "schema": "Connection",
+      "description": "Connect (follow), Fuel Up (subscribe), and Extinguish (block/mute) links."
+    },
+    "/messages/{messageId}": {
+      "schema": "EmberMessage",
+      "description": "Private direct messages in Ember Chat."
+    },
+    "/notifications/{notificationId}": {
+      "schema": "WarmSparkNotification",
+      "description": "Warm Sparks notifications for users."
+    },
+    "/reports/{reportId}": {
+      "schema": "SmotherReport",
+      "description": "Smother safety reports reviewed by admins."
+    },
+    "/admins/{adminId}": {
+      "schema": "AdminRecord",
+      "description": "Trusted admin role lookup collection."
+    },
+    "/publishedFilters/{filterId}": {
+      "schema": "PublishedArFilter",
+      "description": "Admin-published AI AR filters synced dynamically to users."
+    },
+    "/liveLocations/{shareId}": {
+      "schema": "LiveLocationShare",
+      "description": "Real-time live location coordinates shared inside Ember Chat."
+    },
+    "/copyrightViolations/{violationId}": {
+      "schema": "CopyrightViolation",
+      "description": "Automated copyright detection records, blocked views, and creator appeals."
+    },
+    "/aiCloneAvatars/{avatarId}": {
+      "schema": "AiCloneAvatar",
+      "description": "User-trained digital avatar profiles for AI Clone Studio."
+    },
+    "/communityRooms/{roomId}": {
+      "schema": "CommunityRoom",
+      "description": "User-created community chat rooms and Live Creator Chat rooms."
+    },
+    "/liveCreatorAccess/{userId}": {
+      "schema": "LiveCreatorAccess",
+      "description": "Admin-granted permissions controlling access to Live Creator Chat."
+    },
+    "/smartAds/{adId}": {
+      "schema": "SmartAd",
+      "description": "Creator Ads and Admin-published Official Ads for Main Blast, Quick Burst, and Banners."
+    },
+    "/storeConnections/{userId}": {
+      "schema": "StoreConnection",
+      "description": "Connected Amazon, Flipkart, and Meesho affiliate links per creator."
+    },
+    "/wallets/{userId}": {
+      "schema": "WalletRecord",
+      "description": "User coin wallet balances for Global Leaderboard, Gift Drops, and Free Premium Redemption."
+    },
+    "/giftDrops/{dropId}": {
+      "schema": "GiftDrop",
+      "description": "Creator video Gift Drops with First-Come-First-Serve winner limit."
+    },
+    "/giftDrops/{dropId}/claims/{claimerUid}": {
+      "schema": "GiftDropClaim",
+      "description": "Atomic First-Come-First-Serve claim receipt per user for a video Gift Drop."
+    },
+    "/users/{userId}/subIds/{subId}": {
+      "schema": "SubAccountProfile",
+      "description": "Isolated Sub-ID profiles linked under a user's Master Account."
+    },
+    "/followRequests/{requestId}": {
+      "schema": "PrivateFollowRequest",
+      "description": "Formal follow requests targeting Private accounts and Private Sub-IDs."
+    },
+    "/users/{userId}/milestones/{milestoneId}": {
+      "schema": "UserMilestoneState",
+      "description": "Annual milestone progress, Red Tick status, claimed SP Coin tiers, and equipped profile frame per user."
+    },
+    "/founderGiftClaims/{claimId}": {
+      "schema": "FounderGiftClaim",
+      "description": "Year 5+ Red Card Founder surprise gifts & merchandise claim requests reviewed by Admins."
+    },
+    "/adminUserFolders/{userId}": {
+      "schema": "AdminUserFolder",
+      "description": "Admin-restricted per-user activity tracking folders (IP, device, watch time, downloads, encrypted 18+ ID flag)."
+    },
+    "/brandedDownloads/{downloadId}": {
+      "schema": "BrandedDownloadLog",
+      "description": "Watermarked FISM video download audit records."
+    },
+    "/admin_config/{configId}": {
+      "schema": "AdminConfig",
+      "description": "Global admin broadcast and banner configuration."
+    },
+    "/admin_data/{dataId}": {
+      "schema": "AdminData",
+      "description": "Admin-managed live configuration and announcement records."
+    },
+    "/admin_items/{itemId}": {
+      "schema": "AdminItem",
+      "description": "Admin-published featured items, games, filters, notices, and APK announcements."
+    },
+    "/app_data/{docId}": {
+      "schema": "AppData",
+      "description": "Shared application state records synchronized between user frontend and backend."
+    }
+  }
+}

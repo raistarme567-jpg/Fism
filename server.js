@@ -16,17 +16,6 @@ async function startStandaloneBackend() {
     projectRootDir,
   });
 
-  // Render Health Check Path (/health)
-  app.get('/health', (_req, res) => {
-    res.status(200).json({ status: 'ok', uptime: process.uptime() });
-  });
-
-  // Optional root route in case Health Check Path is set to '/'
-  app.get('/', (_req, res, next) => {
-    if (res.headersSent) return next();
-    res.status(200).send('FISM Backend Running');
-  });
-
   attachUpgradeHandler(server);
 
   if (process.env.SERVE_ADMIN === 'true') {
@@ -47,6 +36,25 @@ async function startStandaloneBackend() {
     }
   }
 
+  app.get('/', (_req, res) => {
+    res.json({
+      ok: true,
+      service: 'fism-backend',
+      status: 'running',
+      healthEndpoint: '/api/health',
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.use((req, res) => {
+    res.status(404).json({
+      ok: false,
+      error: 'Route not found on standalone FISM backend',
+      method: req.method,
+      path: req.originalUrl || req.url,
+    });
+  });
+
   const port = Number(process.env.PORT) || 8080;
   server.listen(port, '0.0.0.0', () => {
     console.log(`FISM Standalone Backend listening on http://0.0.0.0:${port}`);
@@ -57,4 +65,3 @@ startStandaloneBackend().catch((err) => {
   console.error('Failed to start FISM Standalone Backend:', err);
   process.exit(1);
 });
-

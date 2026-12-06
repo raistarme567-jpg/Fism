@@ -74,13 +74,8 @@ export async function createFismBackend(options = {}) {
   app.use((req, res, next) => {
     const reqOrigin = String(req.headers.origin || '').trim();
     if (rawCorsOrigin === '*') {
-      if (reqOrigin) {
-        res.setHeader('Access-Control-Allow-Origin', reqOrigin);
-        res.setHeader('Vary', 'Origin');
-        res.setHeader('Access-Control-Allow-Credentials', 'true');
-      } else {
-        res.setHeader('Access-Control-Allow-Origin', '*');
-      }
+      // Never combine wildcard origin with Access-Control-Allow-Credentials: true
+      res.setHeader('Access-Control-Allow-Origin', '*');
     } else if (reqOrigin && corsAllowlist.includes(reqOrigin)) {
       res.setHeader('Access-Control-Allow-Origin', reqOrigin);
       res.setHeader('Vary', 'Origin');
@@ -92,7 +87,7 @@ export async function createFismBackend(options = {}) {
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
     res.setHeader(
       'Access-Control-Allow-Headers',
-      'Content-Type,Authorization,X-Requested-With,X-Fism-Sim-Attacker-Ip,X-Fism-Sim-Device,X-Fism-Sim-Fp',
+      'Content-Type,Authorization,Accept,Origin,Cache-Control,Pragma,X-Requested-With,X-Live-Api-Key,X-User-Gemini-Key,X-Fism-Client,X-Fism-Sim-Attacker-Ip,X-Fism-Sim-Device,X-Fism-Sim-Fp',
     );
     if (req.method === 'OPTIONS') {
       res.status(204).end();
@@ -101,7 +96,31 @@ export async function createFismBackend(options = {}) {
     next();
   });
 
+  // Request & Latency Logger for API / Health endpoints
+  app.use((req, res, next) => {
+    const reqPath = (req.originalUrl || req.url || '').split('?')[0];
+    if (reqPath.startsWith('/api/') || reqPath === '/health' || reqPath === '/api') {
+      const startNs = Date.now();
+      res.on('finish', () => {
+        const ms = Date.now() - startNs;
+        console.log(`[FISM-API] ${req.method} ${reqPath} -> ${res.statusCode} (${ms}ms)`);
+      });
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '150mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '150mb' }));
+
+  // Clean JSON 400 error if a client sends malformed JSON
+  app.use((err, req, res, next) => {
+    if (err instanceof SyntaxError && 'body' in err) {
+      console.warn(`[FISM-API] Malformed JSON on ${req.method} ${req.originalUrl}`);
+      res.status(400).json({ ok: false, error: 'Invalid JSON payload in request body.' });
+      return;
+    }
+    next(err);
+  });
 
   // Server-Side Admin Session & Passcode Helpers (Env Var OR One-Time Scrypt-Hashed Claim)
   const adminAuthStorePath = path.resolve(__dirname, ".fism_admin_auth.json");
@@ -195,8 +214,37 @@ export async function createFismBackend(options = {}) {
     next();
   }
 
+  const buildHealthPayload = () => ({
+    ok: true,
+    service: 'fism-backend',
+    status: 'healthy',
+    awake: true,
+    uptimeSeconds: Math.round(process.uptime()),
+    timestamp: new Date().toISOString(),
+  });
+
+  app.get('/health', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(buildHealthPayload());
+  });
+
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'fism-backend', timestamp: new Date().toISOString() });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(buildHealthPayload());
+  });
+
+  app.get('/api/status', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ...buildHealthPayload(),
+      adminConfigured: isAdminPasscodeConfigured(),
+      corsMode: rawCorsOrigin === '*' ? 'open-bearer' : 'allowlist',
+    });
+  });
+
+  app.get('/api/keepalive', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(buildHealthPayload());
   });
 
   // Public runtime configuration endpoint (keeps Maps API key out of static client APK bundles)
@@ -239,12 +287,13 @@ export async function createFismBackend(options = {}) {
   });
   app.use((req, res, next) => {
     const reqPath = (req.originalUrl || req.url || "").split("?")[0];
-    const isViteInternal = reqPath.startsWith("/@") || reqPath.startsWith("/node_modules/") || reqPath.startsWith("/src/") || reqPath.startsWith("/assets/") || reqPath.startsWith("/.well-known/") || reqPath.startsWith("/admin");
+    const isHealthProbe = reqPath === "/health" || reqPath === "/api/health" || reqPath === "/api/keepalive" || reqPath === "/api/status";
+    const isViteInternal = isHealthProbe || reqPath.startsWith("/@") || reqPath.startsWith("/node_modules/") || reqPath.startsWith("/src/") || reqPath.startsWith("/assets/") || reqPath.startsWith("/.well-known/") || reqPath.startsWith("/admin");
     const isAdminSecurityControl = reqPath === "/api/admin/security/unban" || reqPath === "/api/admin/security-grid" || reqPath === "/api/admin/security/toggle" || reqPath === "/api/admin/security/patrol" || reqPath === "/api/admin/adsterra-config" || reqPath === "/api/admin/apk-release" || reqPath.startsWith("/api/admin/auth/");
     const netId = securityGrid.getTargetNetworkIdentity(req);
     const hasVerifiedAdminSession = Boolean(readValidAdminSession(req));
     const isLoopbackSafeControl = (hasVerifiedAdminSession && !netId.isSimulatedAttacker) || (isAdminSecurityControl && !netId.isSimulatedAttacker && (netId.ipAddress === "127.0.0.1" || netId.ipAddress === "::1"));
-    if (securityGrid.zeroTrustEnabled && !isViteInternal) {
+    if (securityGrid.zeroTrustEnabled && !isViteInternal && reqPath.startsWith("/api/")) {
       securityGrid.packetsInspectedTotal += 1;
       if (!isLoopbackSafeControl) {
         const blackholed = securityGrid.isBlackholed(netId.ipAddress, netId.deviceFingerprint);
@@ -627,6 +676,66 @@ export async function createFismBackend(options = {}) {
       translatedText,
       audioUrl
     });
+  });
+  app.post("/api/gemini/translate-captions", async (req, res) => {
+    const {
+      segments,
+      targetLang = "English",
+      videoTitle = "FISM Video"
+    } = req.body || {};
+    const cleanSegments = Array.isArray(segments)
+      ? segments.slice(0, 40).map((s) => String(s || "").trim()).filter(Boolean)
+      : [];
+    if (cleanSegments.length === 0) {
+      res.status(400).json({ error: "No caption segments provided." });
+      return;
+    }
+    if (!process.env.GEMINI_API_KEY) {
+      res.status(503).json({
+        error: "Caption translation service is not configured with a Gemini API key."
+      });
+      return;
+    }
+    try {
+      const response = await ai.models.generateContent({
+        model: "gemini-4-hydrogen",
+        contents: JSON.stringify({
+          videoTitle: String(videoTitle || "FISM Video"),
+          targetLanguage: String(targetLang),
+          segments: cleanSegments
+        }),
+        config: {
+          systemInstruction:
+            "You are a fast, accurate video subtitle translator. Translate each string in `segments` into concise, natural subtitles in `targetLanguage`. Preserve array order and exact segment count. Return ONLY JSON matching the schema.",
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              segments: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING }
+              }
+            },
+            required: ["segments"]
+          }
+        }
+      });
+      const parsed = JSON.parse((response.text ?? "{}").trim() || "{}");
+      const translatedSegments = Array.isArray(parsed.segments)
+        ? cleanSegments.map((orig, idx) => String(parsed.segments[idx] || orig).trim() || orig)
+        : null;
+      if (!translatedSegments) {
+        res.status(502).json({ error: "Invalid caption translation response from model." });
+        return;
+      }
+      res.json({
+        targetLang,
+        segments: translatedSegments
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      res.status(502).json({ error: message || "Caption translation failed." });
+    }
   });
   app.post("/api/gemini/image-generate", async (req, res) => {
     const {
@@ -2272,37 +2381,37 @@ export async function createFismBackend(options = {}) {
   });
   const adsterraConfigPath = path.resolve(__dirname, ".fism_adsterra_config.json");
   const envBannerKey = String(
-    process.env.ADSTERRA_BANNER_KEY || process.env.VITE_ADSTERRA_BANNER_KEY || ""
+    process.env.ADSTERRA_BANNER_KEY || process.env.VITE_ADSTERRA_BANNER_KEY || "f2836e32972c4e847257ab5b0a99454b"
   ).trim();
   const envBannerHost = String(
-    process.env.ADSTERRA_BANNER_HOST || process.env.VITE_ADSTERRA_BANNER_HOST || ""
+    process.env.ADSTERRA_BANNER_HOST || process.env.VITE_ADSTERRA_BANNER_HOST || "bicea.org"
   ).trim();
   const envBannerScript = String(
-    process.env.ADSTERRA_BANNER_SCRIPT || process.env.VITE_ADSTERRA_BANNER_SCRIPT || ""
+    process.env.ADSTERRA_BANNER_SCRIPT || process.env.VITE_ADSTERRA_BANNER_SCRIPT || "https://bicea.org/22/f2836e32972c4e847257ab5b0a99454b"
   ).trim();
   const envRectBannerKey = String(
-    process.env.ADSTERRA_RECT_BANNER_KEY || process.env.VITE_ADSTERRA_RECT_BANNER_KEY || ""
+    process.env.ADSTERRA_RECT_BANNER_KEY || process.env.VITE_ADSTERRA_RECT_BANNER_KEY || "d18c8733cba0076961f3a96779511f03"
   ).trim();
   const envRectBannerScript = String(
-    process.env.ADSTERRA_RECT_BANNER_SCRIPT || process.env.VITE_ADSTERRA_RECT_BANNER_SCRIPT || ""
+    process.env.ADSTERRA_RECT_BANNER_SCRIPT || process.env.VITE_ADSTERRA_RECT_BANNER_SCRIPT || "https://bicea.org/22/d18c8733cba0076961f3a96779511f03"
   ).trim();
   const envNativeContainer = String(
-    process.env.ADSTERRA_NATIVE_CONTAINER || process.env.VITE_ADSTERRA_NATIVE_CONTAINER || ""
+    process.env.ADSTERRA_NATIVE_CONTAINER || process.env.VITE_ADSTERRA_NATIVE_CONTAINER || "container-dae1bd5172914b3167ca53a3a0dfdd75"
   ).trim();
   const envNativeScript = String(
-    process.env.ADSTERRA_NATIVE_SCRIPT || process.env.VITE_ADSTERRA_NATIVE_SCRIPT || ""
+    process.env.ADSTERRA_NATIVE_SCRIPT || process.env.VITE_ADSTERRA_NATIVE_SCRIPT || "https://bicea.org/21/dae1bd5172914b3167ca53a3a0dfdd75"
   ).trim();
   const defaultBannerRawHtml =
     envBannerKey && envBannerScript
-      ? `<script>\n  atOptions = {\n    'key' : '${envBannerKey}',\n    'format' : 'iframe',\n    'height' : 50,\n    'width' : 320,\n    'params' : {}\n  };\n<\/script>\n<script src="${envBannerScript}"><\/script>`
+      ? `<script>\n  atOptions = {\n    'key' : '${envBannerKey}',\n    'format' : 'iframe',\n    'height' : 50,\n    'width' : 320,\n    'params' : {}\n  };\n<\/script>\n<script data-cfasync="false" src="${envBannerScript}"><\/script>`
       : "";
   const defaultRectBannerRawHtml =
     envRectBannerKey && envRectBannerScript
-      ? `<script>\n  atOptions = {\n    'key' : '${envRectBannerKey}',\n    'format' : 'iframe',\n    'height' : 250,\n    'width' : 300,\n    'params' : {}\n  };\n<\/script>\n<script src="${envRectBannerScript}"><\/script>`
+      ? `<script>\n  atOptions = {\n    'key' : '${envRectBannerKey}',\n    'format' : 'iframe',\n    'height' : 250,\n    'width' : 300,\n    'params' : {}\n  };\n<\/script>\n<script data-cfasync="false" src="${envRectBannerScript}"><\/script>`
       : "";
   const defaultNativeRawHtml =
     envNativeScript && envNativeContainer
-      ? `<script async="async" data-cfasync="false" src="${envNativeScript}"><\/script>\n<div id="${envNativeContainer}"></div>`
+      ? `<script async fetchpriority="high" data-cfasync="false" src="${envNativeScript}"><\/script>\n<div id="${envNativeContainer}"></div>`
       : "";
   let adsterraConfigState = {
     enabled: Boolean(
@@ -2525,9 +2634,9 @@ export async function createFismBackend(options = {}) {
       : String(adsterraConfigState.bannerKey || extractRawBannerKey(rawHtml) || "").replace(/[^a-zA-Z0-9_-]/g, "");
     const scriptUrl = isRect ? normalizeAdUrl(adsterraConfigState.rectBannerScriptUrl) : normalizeAdUrl(adsterraConfigState.bannerScriptUrl);
     const host = String(
-      extractHostFromAdUrl(scriptUrl) || adsterraConfigState.bannerHost || "www.highperformanceformat.com"
+      extractHostFromAdUrl(scriptUrl) || adsterraConfigState.bannerHost || "bicea.org"
     ).replace(/[^a-zA-Z0-9.-]/g, "");
-    const resolvedScriptUrl = scriptUrl || (host && key ? `https://${host}/${key}/invoke.js` : "");
+    const resolvedScriptUrl = scriptUrl || (host && key ? `https://${host}/22/${key}` : "");
     const rawMatchesCurrentKey = Boolean(rawHtml && (!key || extractRawBannerKey(rawHtml) === key));
     const bodyMarkup =
       key && resolvedScriptUrl && !rawMatchesCurrentKey
@@ -3433,9 +3542,9 @@ export async function createFismBackend(options = {}) {
       ageVerificationNote: "Default Public Account. Verify 18+ Aadhaar / Gov ID to unlock Private Account lock mode.",
       publicPublishingRestricted: false,
       passwordHash: null,
-      sparksCount: 14820,
-      flamesCount: 342,
-      fuelersCount: 418,
+      sparksCount: 0,
+      flamesCount: 0,
+      fuelersCount: 0,
       monthlyPrice: 4.99,
       connectedCreatorUids: ["creator_arian", "creator_elena"],
       approvedFollowerUids: [],
@@ -4769,13 +4878,12 @@ Inspect this uploaded document image carefully and return structured JSON:
       connectedExternalApps: Array.isArray(folder.connectedExternalApps) ? folder.connectedExternalApps : []
     };
   }
-  app.post("/api/tracking/event", (req, res) => {
-    const body = req.body || {};
+  const syncedPostsRegistry = [];
+  const syncedDirectMessages = [];
+
+  function processSingleTrackingEvent(body, req) {
     const userId = String(body.userId || "").trim();
-    if (!userId) {
-      res.status(400).json({ error: "userId required." });
-      return;
-    }
+    if (!userId) return null;
     const folder = getOrCreateAdminFolder({
       userId,
       username: typeof body.username === "string" ? body.username : void 0,
@@ -4912,7 +5020,96 @@ Inspect this uploaded document image carefully and return structured JSON:
     if (folder.recentEvents.length > 40) folder.recentEvents.length = 40;
     const serialized = serializeAdminFolder(folder);
     broadcastCommunityEvent({ type: "admin_folder:updated", folder: serialized });
+    return serialized;
+  }
+
+  app.post("/api/tracking/event", (req, res) => {
+    const body = req.body || {};
+    const serialized = processSingleTrackingEvent(body, req);
+    if (!serialized) {
+      res.status(400).json({ error: "userId required." });
+      return;
+    }
     res.json({ folder: serialized });
+  });
+
+  app.post("/api/tracking/batch", (req, res) => {
+    const events = Array.isArray(req.body?.events) ? req.body.events.slice(0, 100) : [];
+    let latestFolder = null;
+    let processed = 0;
+    for (const ev of events) {
+      if (!ev || typeof ev !== "object") continue;
+      const serialized = processSingleTrackingEvent(ev, req);
+      if (serialized) {
+        latestFolder = serialized;
+        processed += 1;
+      }
+    }
+    res.json({ ok: true, processed, folder: latestFolder });
+  });
+
+  app.post("/api/posts/sync", (req, res) => {
+    const body = req.body || {};
+    const postId = String(body.postId || body.id || `post_${Date.now()}`).trim();
+    const userId = String(body.userId || body.authorId || "").trim();
+    const title = String(body.title || "FISM Creation").trim().slice(0, 160);
+    const postType = String(body.postType || "video").trim();
+    const record = {
+      postId,
+      userId,
+      username: String(body.username || body.authorUsername || "fism_user").trim(),
+      postType,
+      title,
+      duration: String(body.duration || "").trim(),
+      visibility: String(body.visibility || "public").trim(),
+      syncedAt: new Date().toISOString(),
+    };
+    syncedPostsRegistry.unshift(record);
+    if (syncedPostsRegistry.length > 500) syncedPostsRegistry.length = 500;
+    let folder = null;
+    if (userId) {
+      const rawFolder = getOrCreateAdminFolder({
+        userId,
+        username: record.username,
+        displayName: typeof body.displayName === "string" ? body.displayName : undefined,
+        avatarUrl: typeof body.avatarUrl === "string" ? body.avatarUrl : undefined,
+        req,
+        deviceName: typeof body.deviceName === "string" ? body.deviceName : void 0,
+      });
+      if (rawFolder) {
+        rawFolder.recentEvents.unshift({
+          action: postType === "photo" ? "PUBLISHED_PHOTO" : "UPLOADED_VIDEO",
+          detail: `Uploaded ${postType}: "${title}"`,
+          timestamp: (/* @__PURE__ */ new Date()).toLocaleTimeString(),
+        });
+        if (rawFolder.recentEvents.length > 40) rawFolder.recentEvents.length = 40;
+        folder = serializeAdminFolder(rawFolder);
+        broadcastCommunityEvent({ type: "admin_folder:updated", folder });
+      }
+    }
+    res.json({ ok: true, postId, syncedAt: record.syncedAt, folder });
+  });
+
+  app.post("/api/messages/direct-sync", (req, res) => {
+    const body = req.body || {};
+    const messageId = String(body.messageId || body.id || `m_${Date.now()}`).trim();
+    const senderId = String(body.senderId || "").trim();
+    const recipientId = String(body.recipientId || "").trim();
+    if (!senderId || !recipientId) {
+      res.status(400).json({ error: "senderId and recipientId required." });
+      return;
+    }
+    const record = {
+      id: messageId,
+      senderId,
+      recipientId,
+      messageType: String(body.messageType || "text"),
+      isSecret: Boolean(body.isSecret),
+      syncedAt: new Date().toISOString(),
+    };
+    syncedDirectMessages.unshift(record);
+    if (syncedDirectMessages.length > 500) syncedDirectMessages.length = 500;
+    res.json({ ok: true, messageId, syncedAt: record.syncedAt });
   });
   app.post("/api/videos/download-branded", async (req, res) => {
     const body = req.body || {};
@@ -6302,6 +6499,417 @@ Inspect this uploaded document image carefully and return structured JSON:
       broadcastCommunityEvent({ type: "live_api:ended", streamId });
     }
     res.json({ ok: true, ended: true, streamId });
+  });
+
+  // ============================================================================
+  // FISM AUTO POST AI GENERATOR (Quick Burst & Main Blast — User Gemini Key)
+  // ============================================================================
+  app.post("/api/autopost/generate", async (req, res) => {
+    const body = req.body || {};
+    const category = String(body.category || "Tech & AI").trim().slice(0, 80);
+    const profileName = String(body.profileName || "FISM Creator").trim().slice(0, 80);
+    const supportEmail = String(body.supportEmail || "").trim().slice(0, 120);
+    const targetMode = body.targetMode === "mainBlast" ? "mainBlast" : "quickBurst";
+    const onFireBoostPriority = Boolean(body.onFireBoostPriority);
+    const headerKey = String(req.headers["x-user-gemini-key"] || "").trim();
+    const resolvedApiKey = headerKey || String(process.env.GEMINI_API_KEY || "").trim();
+
+    if (!resolvedApiKey) {
+      res.status(400).json({
+        ok: false,
+        error: "Gemini API key is required. Enter your Gemini API Key in Profile -> Settings -> Auto Post.",
+      });
+      return;
+    }
+
+    try {
+      const userAi = new GoogleGenAI({
+        apiKey: resolvedApiKey,
+        httpOptions: {
+          headers: {
+            "User-Agent": "aistudio-build",
+          },
+        },
+      });
+
+      const formatGuide =
+        targetMode === "quickBurst"
+          ? "Quick Burst short vertical video (9:16, 30-55 seconds, viral hook title, punchy caption, 5-7 trending hashtags)"
+          : "Main Blast long-form cinema video (16:9, 5-12 minutes, compelling YouTube-style title, rich multi-paragraph description, 5-7 hashtags)";
+
+      const promptText = `You are the FISM Auto-Post Creator AI for creator "${profileName}" in category "${category}".${
+        supportEmail ? ` Creator contact: ${supportEmail}.` : ""
+      }${
+        onFireBoostPriority ? " Prioritize high-energy On Fire trending discovery angle." : ""
+      }
+Pick one fresh trending topic right now in "${category}" and create a complete ${formatGuide}.
+Return strictly valid JSON with trendingTopic, title, description, scriptHook, durationLabel, visualConceptPrompt, and hashtags.`;
+
+      const textResponse = await userAi.models.generateContent({
+        model: "gemini-4-hydrogen",
+        contents: promptText,
+        config: {
+          systemInstruction:
+            "Generate original, family-safe social video concepts and metadata in JSON. Never include HTML tags or scripts.",
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              trendingTopic: { type: Type.STRING },
+              title: { type: Type.STRING },
+              description: { type: Type.STRING },
+              scriptHook: { type: Type.STRING },
+              durationLabel: { type: Type.STRING },
+              visualConceptPrompt: { type: Type.STRING },
+              hashtags: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
+            },
+            required: [
+              "trendingTopic",
+              "title",
+              "description",
+              "scriptHook",
+              "durationLabel",
+              "visualConceptPrompt",
+              "hashtags",
+            ],
+          },
+        },
+      });
+
+      const rawJson = (textResponse.text ?? "{}").trim() || "{}";
+      const parsed = JSON.parse(rawJson);
+      const cleanTitle = String(parsed.title || `${category} Trending Update`).trim().slice(0, 140);
+      const cleanDescription = String(parsed.description || parsed.scriptHook || "").trim().slice(0, 1200);
+      const cleanHashtags = Array.isArray(parsed.hashtags)
+        ? parsed.hashtags
+            .slice(0, 8)
+            .map((t) => `#${String(t || "").replace(/^#+/, "").replace(/\s+/g, "")}`)
+            .filter((t) => t.length > 1)
+        : ["#FISM", "#AutoPost", "#AI"];
+
+      let thumbnailUrl = buildCoverSvgDataUrl(cleanTitle);
+      try {
+        const thumbRes = await userAi.models.generateContent({
+          model: "gemini-3.1-flash-lite-image",
+          contents: String(parsed.visualConceptPrompt || cleanTitle).slice(0, 300),
+          config: {
+            imageConfig: {
+              aspectRatio: targetMode === "quickBurst" ? "9:16" : "16:9",
+            },
+          },
+        });
+        for (const part of thumbRes.candidates?.[0]?.content?.parts ?? []) {
+          if (part.inlineData?.data) {
+            const mime = part.inlineData.mimeType || "image/png";
+            thumbnailUrl = `data:${mime};base64,${part.inlineData.data}`;
+            break;
+          }
+        }
+      } catch {
+        // Fallback SVG cover stays intact if image generation quota/model is unavailable on user key
+      }
+
+      res.json({
+        ok: true,
+        targetMode,
+        category,
+        trendingTopic: String(parsed.trendingTopic || category).trim(),
+        title: cleanTitle,
+        description: cleanDescription,
+        scriptHook: String(parsed.scriptHook || "").trim(),
+        durationLabel: String(
+          parsed.durationLabel || (targetMode === "quickBurst" ? "00:45" : "06:30"),
+        ).trim(),
+        visualConceptPrompt: String(parsed.visualConceptPrompt || "").trim(),
+        hashtags: cleanHashtags,
+        thumbnailUrl,
+        isAiGenerated: true,
+        isAutoPosted: true,
+        revenueMultiplier: 0.5,
+      });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error || "Gemini request failed");
+      const status = /401|403|API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)
+        ? 401
+        : /429|RESOURCE_EXHAUSTED/i.test(msg)
+          ? 429
+          : 502;
+      res.status(status).json({
+        ok: false,
+        error: msg || "Failed to generate Auto Post content with Gemini API.",
+      });
+    }
+  });
+
+  // ============================================================================
+  // FISM AUTHENTICATION (SIGN UP, LOGIN, OTP ACCOUNT RECOVERY) & 2-YEAR (730-DAY) OFFER WINDOW
+  // ============================================================================
+  const AUTH_ACCOUNTS_FILE = path.join(__backendDir, "fism-auth-accounts.json");
+  const OFFER_WINDOW_FILE = path.join(__backendDir, "fism-offer-window.json");
+  const TWO_YEAR_DURATION_MS = 730 * 24 * 60 * 60 * 1e3;
+
+  function loadOrInitServerOfferWindow() {
+    try {
+      if (fs.existsSync(OFFER_WINDOW_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(OFFER_WINDOW_FILE, "utf8"));
+        if (
+          parsed &&
+          typeof parsed.offerStartAt === "number" &&
+          typeof parsed.offerEndAt === "number" &&
+          parsed.offerEndAt >= parsed.offerStartAt
+        ) {
+          return { offerStartAt: parsed.offerStartAt, offerEndAt: parsed.offerEndAt };
+        }
+      }
+    } catch {
+      // ignore corrupted offer file and re-initialize
+    }
+    const now = Date.now();
+    const initial = { offerStartAt: now, offerEndAt: now + TWO_YEAR_DURATION_MS };
+    try {
+      fs.writeFileSync(OFFER_WINDOW_FILE, JSON.stringify(initial, null, 2), "utf8");
+    } catch {
+      // ignore disk write issues in read-only environments
+    }
+    return initial;
+  }
+
+  let serverOfferWindow = loadOrInitServerOfferWindow();
+
+  function loadAuthAccountsMap() {
+    const map = /* @__PURE__ */ new Map();
+    try {
+      if (fs.existsSync(AUTH_ACCOUNTS_FILE)) {
+        const arr = JSON.parse(fs.readFileSync(AUTH_ACCOUNTS_FILE, "utf8"));
+        if (Array.isArray(arr)) {
+          for (const rec of arr) {
+            if (rec && rec.email) {
+              map.set(String(rec.email).toLowerCase(), rec);
+            }
+          }
+        }
+      }
+    } catch {
+      // ignore read failure
+    }
+    return map;
+  }
+
+  const authAccountsStore = loadAuthAccountsMap();
+
+  function persistAuthAccountsStore() {
+    try {
+      fs.writeFileSync(
+        AUTH_ACCOUNTS_FILE,
+        JSON.stringify(Array.from(authAccountsStore.values()), null, 2),
+        "utf8"
+      );
+    } catch {
+      // ignore write failure
+    }
+  }
+
+  function sanitizeAuthUserResponse(rec) {
+    const { passwordHash: _hidden, ...safe } = rec;
+    return safe;
+  }
+
+  app.get("/api/auth/offer-window", (_req, res) => {
+    const now = Date.now();
+    res.json({
+      ok: true,
+      offerStartAt: serverOfferWindow.offerStartAt,
+      offerEndAt: serverOfferWindow.offerEndAt,
+      serverNow: now,
+      isOfferActive: now < serverOfferWindow.offerEndAt
+    });
+  });
+
+  app.post("/api/auth/signup", (req, res) => {
+    const body = req.body || {};
+    const email = String(body.email || "").trim().toLowerCase();
+    const password = String(body.password || "");
+    const rawDisplay = String(body.displayName || "").trim();
+    const rawUsername = String(body.username || "").trim();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({ ok: false, error: "Please enter a valid Email Address." });
+      return;
+    }
+    if (password.length < 6) {
+      res.status(400).json({ ok: false, error: "Password must be at least 6 characters." });
+      return;
+    }
+    if (authAccountsStore.has(email)) {
+      res.status(409).json({
+        ok: false,
+        error: "An account with this Email already exists. Please use Log In or Recover Account."
+      });
+      return;
+    }
+    const randSuffix = Math.floor(1e3 + Math.random() * 9e3);
+    const cleanUsername =
+      sanitizeUsername(rawUsername || email.split("@")[0]) || `flame_user_${randSuffix}`;
+    const finalDisplayName =
+      (rawDisplay || cleanUsername.replace(/_/g, " ")).slice(0, 64) || `FlameUser_${randSuffix}`;
+    const joinedAt = Date.now();
+    const earningGrandfathered = joinedAt < serverOfferWindow.offerEndAt;
+    const record = {
+      uid: `fism_uid_${Date.now().toString(36)}_${randSuffix}`,
+      email,
+      username: cleanUsername,
+      displayName: finalDisplayName,
+      bio: 'New FISM Creator! Click "Edit My Hearth" to customize your profile.',
+      avatarUrl: "/src/assets/images/fism_creator_avatar_1_1794263962158.jpg",
+      coverUrl: "/src/assets/images/fism_hero_cover_1794263961928.jpg",
+      location: "India",
+      website: `https://fism.social/@${cleanUsername}`,
+      categories: [],
+      sparksCount: 0,
+      flamesCount: 0,
+      fuelersCount: 0,
+      passwordHash: hashSubIdPassword(password),
+      joinedAt,
+      earningGrandfathered,
+      createdAt: (/* @__PURE__ */ new Date(joinedAt)).toISOString()
+    };
+    authAccountsStore.set(email, record);
+    persistAuthAccountsStore();
+    const sessionToken = crypto.randomBytes(24).toString("hex");
+    res.status(201).json({
+      ok: true,
+      sessionToken,
+      offerWindow: serverOfferWindow,
+      user: sanitizeAuthUserResponse(record)
+    });
+  });
+
+  app.post("/api/auth/login", (req, res) => {
+    const body = req.body || {};
+    const email = String(body.email || "").trim().toLowerCase();
+    const password = String(body.password || "");
+    if (!email || !email.includes("@")) {
+      res.status(400).json({ ok: false, error: "Please enter a valid Email Address." });
+      return;
+    }
+    if (!password) {
+      res.status(400).json({ ok: false, error: "Please enter your Password." });
+      return;
+    }
+    const existing = authAccountsStore.get(email);
+    if (!existing) {
+      res.status(404).json({
+        ok: false,
+        code: "USER_NOT_FOUND",
+        error: "No account found for this Email. Please switch to Sign Up to create one."
+      });
+      return;
+    }
+    if (!existing.passwordHash || !verifySubIdPassword(password, existing.passwordHash)) {
+      res.status(401).json({
+        ok: false,
+        code: "INVALID_PASSWORD",
+        error: "Incorrect password. Please try again or use Recover Account."
+      });
+      return;
+    }
+    const sessionToken = crypto.randomBytes(24).toString("hex");
+    res.json({
+      ok: true,
+      sessionToken,
+      offerWindow: serverOfferWindow,
+      user: sanitizeAuthUserResponse(existing)
+    });
+  });
+
+  app.post("/api/auth/recover-reset", (req, res) => {
+    const body = req.body || {};
+    const email = String(body.email || "").trim().toLowerCase();
+    const challengeId = String(body.challengeId || "").trim();
+    const otpCode = String(body.otpCode || "").trim();
+    const newPassword = String(body.newPassword || "");
+    if (!email || !email.includes("@")) {
+      res.status(400).json({ ok: false, error: "Enter a valid Email Address." });
+      return;
+    }
+    if (newPassword.length < 6) {
+      res.status(400).json({ ok: false, error: "New password must be at least 6 characters." });
+      return;
+    }
+    const entry = challengeId ? chatOtpChallenges.get(challengeId) : void 0;
+    if (!entry || Date.now() > entry.expiresAt) {
+      res.status(400).json({ ok: false, error: "Verification OTP expired or invalid. Request a new OTP." });
+      return;
+    }
+    if (String(entry.contact || "").trim().toLowerCase() !== email) {
+      res.status(400).json({ ok: false, error: "OTP does not match this Email Address." });
+      return;
+    }
+    if (otpCode !== entry.code) {
+      res.status(401).json({ ok: false, error: "Incorrect 6-digit OTP code. Please check and retry." });
+      return;
+    }
+    chatOtpChallenges.delete(challengeId);
+
+    let existing = authAccountsStore.get(email);
+    if (!existing) {
+      const randSuffix = Math.floor(1e3 + Math.random() * 9e3);
+      const cleanUsername = sanitizeUsername(email.split("@")[0]) || `flame_user_${randSuffix}`;
+      const joinedAt = Date.now();
+      existing = {
+        uid: `fism_uid_${Date.now().toString(36)}_${randSuffix}`,
+        email,
+        username: cleanUsername,
+        displayName: cleanUsername.replace(/_/g, " ") || `FlameUser_${randSuffix}`,
+        bio: "Recovered FISM Creator Profile",
+        avatarUrl: "/src/assets/images/fism_creator_avatar_1_1794263962158.jpg",
+        coverUrl: "/src/assets/images/fism_hero_cover_1794263961928.jpg",
+        location: "India",
+        website: `https://fism.social/@${cleanUsername}`,
+        categories: [],
+        sparksCount: 0,
+        flamesCount: 0,
+        fuelersCount: 0,
+        passwordHash: hashSubIdPassword(newPassword),
+        joinedAt,
+        earningGrandfathered: joinedAt < serverOfferWindow.offerEndAt,
+        createdAt: (/* @__PURE__ */ new Date(joinedAt)).toISOString()
+      };
+    } else {
+      existing.passwordHash = hashSubIdPassword(newPassword);
+    }
+    authAccountsStore.set(email, existing);
+    persistAuthAccountsStore();
+    const sessionToken = crypto.randomBytes(24).toString("hex");
+    res.json({
+      ok: true,
+      sessionToken,
+      offerWindow: serverOfferWindow,
+      user: sanitizeAuthUserResponse(existing)
+    });
+  });
+
+  // Structured JSON 404 for unmatched /api/* routes so frontend/APK never receives HTML fallback
+  app.use('/api', (req, res) => {
+    res.status(404).json({
+      ok: false,
+      error: 'API endpoint not found',
+      method: req.method,
+      path: req.originalUrl || req.url,
+    });
+  });
+
+  // Global Express Error Handler returning clean JSON
+  app.use((err, req, res, _next) => {
+    console.error('[FISM-API ERROR]', req.method, req.originalUrl, err);
+    if (res.headersSent) return;
+    const status = Number(err?.status || err?.statusCode) || 500;
+    res.status(status).json({
+      ok: false,
+      error: status >= 500 ? 'Internal server error' : String(err?.message || 'Request failed'),
+    });
   });
 
   function attachUpgradeHandler(targetServer = server) {

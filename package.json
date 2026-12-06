@@ -3,14 +3,28 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Standalone Node.js + Express + WebSocket API server for FISM",
+  "description": "Standalone Node.js + Express + WebSocket + Gemini + Firebase API server for FISM",
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "lint": "tsc --noEmit"
   },
   "dependencies": {
-    "@google/genai": "^3.0.0",
-    "express": "^5.3.0",
-    "ws": "^8.22.2"
+    "@google/genai": "^0.1.0 || ^1.0.0 || ^2.0.0 || ^3.0.0",
+    "express": "^4.18.0 || ^5.0.0 || ^5.3.0",
+    "firebase": "^10.0.0 || ^11.0.0 || ^12.0.0 || ^13.2.0",
+    "ws": "^8.0.0 || ^8.22.2"
+  },
+  "devDependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "@types/express": "^4.17.0 || ^5.0.6",
+    "@types/node": "^20.0.0 || ^22.0.0 || ^25.0.8",
+    "@types/ws": "^8.0.0 || ^8.18.2",
+    "eslint": "^8.0.0 || ^9.0.0 || ^10.14.0",
+    "tsx": "^4.0.0 || ^4.23.15",
+    "typescript": "^5.0.0 || ^6.0.0 || ^7.0.2"
   }
 }
